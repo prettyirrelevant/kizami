@@ -25,37 +25,51 @@ header nav { display: flex; gap: 20px; color: var(--soft); }
 
 .ask { padding: clamp(48px, 11vh, 120px) 0 clamp(56px, 10vh, 104px); }
 .question { font-size: clamp(21px, 2.6vw, 30px); line-height: 1.6; letter-spacing: -0.015em; color: var(--soft); }
-.question select, .question input {
-  font: inherit; font-weight: 500; letter-spacing: inherit; color: var(--ink);
-  background: none; border: 0; border-bottom: 2px solid var(--ink); border-radius: 0;
-  padding: 0 0 1px; appearance: none; field-sizing: content; cursor: pointer; max-width: 100%;
-  transition: color 150ms, border-color 150ms;
+.question button, .question input {
+  font: inherit; font-weight: 500; letter-spacing: inherit; color: var(--ink); text-decoration: none; white-space: nowrap;
+  background: none; border: 0; border-bottom: 2px solid var(--ink); border-radius: 0; padding: 0 0 1px;
+  appearance: none; cursor: pointer; max-width: 100%; transition: color 150ms, border-color 150ms;
 }
+.question button:active { transform: none; }
+.question :focus-visible, .question button[aria-expanded=true] { color: var(--red); border-color: var(--red); outline: 0; }
 @media (hover: hover) {
-  .question select:hover, .question input:hover { color: var(--red); border-color: var(--red); }
+  .question button:hover, .question input:hover { color: var(--red); border-color: var(--red); }
   .chains button:hover { color: var(--red); }
 }
 
 .logo { width: 22px; height: 22px; object-fit: contain; flex: none; }
 .logo.square { border-radius: 50%; }
-.question .logo { width: 0.95em; height: 0.95em; vertical-align: -0.13em; margin: 0 0.12em 0 0.05em; }
+.question .logo { width: 0.95em; height: 0.95em; vertical-align: -0.13em; margin: 0 0.3em 0 0; }
 .pick { white-space: nowrap; }
 
 .question > * + * { margin-left: 0.4em; }
 .when input { margin-right: 0.2em; }
 
+.menu {
+  position: absolute; inset: auto; margin: 0; padding: 6px; width: max-content; min-width: 230px;
+  overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--line) transparent;
+  list-style: none; outline: 0; border: 1px solid var(--line); border-radius: 12px; background: #fbfbf9; color: var(--ink);
+  box-shadow: 0 12px 32px -12px rgb(22 22 20 / 0.22);
+  transform-origin: top left; transition: opacity 140ms var(--ease), transform 140ms var(--ease);
+}
+@starting-style { .menu:popover-open { opacity: 0; transform: scale(0.98); } }
+.menu li { display: flex; align-items: center; gap: 12px; padding: 7px 10px; border-radius: 7px; cursor: pointer; }
+.menu li.active { background: #ecece7; }
+.menu li[aria-selected=true] { font-weight: 600; }
+
 .answer {
   display: block; margin: 20px 0 14px -0.04em;
-  font-size: min(168px, calc((100vw - 48px) / var(--length, 10) / 0.49)); line-height: 1; font-weight: 600;
+  --size: min(168px, calc((100vw - 48px) / var(--length, 10) / 0.49));
+  font-size: var(--size); line-height: 1; font-weight: 600;
   letter-spacing: -0.055em; font-variant-numeric: tabular-nums; white-space: nowrap;
-  min-height: 1em; transition: opacity 150ms;
+  min-height: var(--size); transition: opacity 150ms;
 }
 .answer.waiting { opacity: 0.35; }
+.answer.error { font-size: clamp(34px, 6vw, 72px); line-height: 1.1; letter-spacing: -0.04em; color: var(--red); white-space: normal; text-wrap: balance; }
 .answer span { display: inline-block; }
 .answer .turn { animation: turn 260ms var(--ease) both; }
 @keyframes turn { from { transform: translateY(0.16em); opacity: 0; } }
 .detail { color: var(--soft); min-height: 1.55em; }
-.detail .old { color: var(--red); }
 
 button {
   font: inherit; color: var(--ink); background: none; border: 0; padding: 4px 0; cursor: pointer;
@@ -118,9 +132,11 @@ dd { color: var(--soft); margin: 0; }
   .pick, .when, #direction { display: flex; align-items: center; width: 100%; min-height: 56px; border-bottom: 1px solid var(--line); }
   .pick { gap: 12px; }
   .question .logo { width: 24px; height: 24px; margin: 0; }
-  .question select, .question input { flex: 1; min-width: 0; min-height: 55px; padding: 0; border: 0; field-sizing: fixed; }
+  .question button, .question input { flex: 1; min-width: 0; min-height: 55px; padding: 0; border: 0; text-align: left; }
   .question #direction { border-bottom: 1px solid var(--line); }
-  .question .pick select, .question #direction { background: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%236b6b65' stroke-width='1.5'><path d='m2.5 4.5 3.5 3.5 3.5-3.5'/></svg>") no-repeat right center / 14px; }
+  .question .pick button, .question #direction { background: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%236b6b65' stroke-width='1.5'><path d='m2.5 4.5 3.5 3.5 3.5-3.5'/></svg>") no-repeat right center / 14px; }
+  .menu { left: 24px !important; width: calc(100vw - 48px); }
+  .menu li { min-height: 46px; }
   .answer { margin-top: 32px; }
   .intro { padding: 28px 0 48px; }
   .docs section { grid-template-columns: 1fr; }
@@ -140,5 +156,6 @@ dd { color: var(--soft); margin: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
   .answer .turn { animation: none; }
+  .menu { transition: none; }
   button:active { transform: none; }
 }

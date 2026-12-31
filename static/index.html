@@ -23,22 +23,19 @@
     <header>
       <h1><a href="/">kizami</a></h1>
       <nav>
-        <a href="/docs">API docs</a>
+        <a href="/docs">Docs</a>
         <a href="https://github.com/prettyirrelevant/kizami">GitHub</a>
       </nav>
     </header>
 
     <main>
       <div class="ask">
-        <p class="question">
-          <span class="pick"><img class="logo" id="logo" src="/static/chains/1.svg" alt=""><select id="chain" aria-label="Chain"><option value="1">Ethereum</option></select></span>
-          <select id="direction" aria-label="Direction">
-            <option value="before">last block before</option>
-            <option value="after">first block after</option>
-          </select>
+        <div class="question">
+          <span class="pick"><img class="logo" id="logo" src="/static/chains/1.svg" alt=""><button id="chain" type="button" aria-haspopup="listbox" aria-expanded="false">Ethereum</button></span>
+          <button id="direction" type="button" aria-haspopup="listbox" aria-expanded="false">last block before</button>
           <span class="when"><input id="time" type="datetime-local" step="1" aria-label="Time in UTC"> UTC</span>
-        </p>
-        <output class="answer waiting" id="answer" for="chain direction time"></output>
+        </div>
+        <output class="answer waiting" id="answer" aria-live="polite"></output>
         <p class="detail" id="detail" aria-live="polite"></p>
       </div>
 
@@ -95,15 +92,9 @@
       image.classList.toggle('square', id === 130 || id === 59144);
     }
 
-    function span(seconds) {
-      const [size, unit] = [[DAY, 'day'], [3600, 'hour'], [60, 'minute'], [1, 'second']].find(([s]) => seconds >= s) || [1, 'second'];
-      const count = Math.floor(seconds / size);
-      return `${number.format(count)} ${unit}${count === 1 ? '' : 's'}`;
-    }
-
     function show(text) {
       const answer = $('answer');
-      answer.classList.remove('waiting');
+      answer.classList.remove('waiting', 'error');
       answer.style.setProperty('--length', Math.max(text.length, 8));
       const before = shown.padStart(text.length);
       answer.replaceChildren(...Array.from(text, (character, i) => {
@@ -115,14 +106,13 @@
       shown = text;
     }
 
-    function say(...parts) {
-      $('detail').replaceChildren(...parts.map((part) => {
-        if (typeof part === 'string') return part;
-        const node = document.createElement('span');
-        node.className = 'old';
-        node.textContent = part.old;
-        return node;
-      }));
+    function fail(message) {
+      const answer = $('answer');
+      answer.classList.remove('waiting');
+      answer.classList.add('error');
+      answer.textContent = message;
+      $('detail').textContent = '';
+      shown = '';
     }
 
     function mark(tag, text) {
@@ -138,10 +128,10 @@
 
     async function ask() {
       const turn = ++asked;
-      const chain = chains.find(({ chain_id }) => String(chain_id) === $('chain').value);
-      const direction = $('direction').value;
-      const time = Math.floor(Date.parse($('time').value + 'Z') / 1000);
-      if (!chain || !Number.isFinite(time) || time < 0) return;
+      const { direction, time } = asking;
+      const chain = chains.find(({ chain_id }) => chain_id === asking.chain) || chains[0];
+      $('chain').textContent = chain.name;
+      $('direction').textContent = directions[direction];
 
       setLogo($('logo'), chain.chain_id);
       const path = `/v1/chains/${chain.chain_id}/block/${direction}/${time}`;
@@ -159,8 +149,7 @@
         body = await response.json();
       } catch {
         if (turn !== asked) return;
-        show('–');
-        say('API unreachable. Try again.');
+        fail('Can’t reach the API');
         $('reply').textContent = '';
         return;
       }
@@ -168,22 +157,19 @@
       reply(body);
 
       if (status === 404) {
-        show('–');
         const newest = chain.last_indexed_timestamp;
-        if (body.error?.code !== 'NOT_INDEXED_YET') say('No blocks yet');
-        else say({ old: newest ? `Indexed up to ${momentOf(newest)} UTC` : 'Not indexed yet' });
+        if (body.error?.code !== 'NOT_INDEXED_YET') fail('No blocks yet');
+        else if (!newest) fail('No data yet');
+        else fail(`No data after ${dayOf(newest) === dayOf(time) ? `${clockOf(newest)} UTC` : dayOf(newest)}`);
         return;
       }
       if (status !== 200) {
-        show('–');
-        say('Something went wrong. Try again.');
+        fail('Something went wrong');
         return;
       }
 
       show(number.format(body.number));
-      const gap = Math.abs(time - body.timestamp);
-      const sameDay = dayOf(time) === dayOf(body.timestamp);
-      say(`${sameDay ? clockOf(body.timestamp) : momentOf(body.timestamp)}, ${span(gap)} ${direction === 'before' ? 'earlier' : 'later'}`);
+      $('detail').textContent = `Created ${momentOf(body.timestamp)} UTC`;
     }
 
     function row(chain, note) {
@@ -201,7 +187,7 @@
       setLogo(logo, chain.chain_id);
       button.append(logo, name, value);
       button.addEventListener('click', () => {
-        $('chain').value = chain.chain_id;
+        asking.chain = chain.chain_id;
         ask();
         const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
         window.scrollTo({ top: 0, behavior: still ? 'auto' : 'smooth' });
@@ -212,10 +198,7 @@
 
     function list() {
       const byName = [...chains].sort((a, b) => a.name.localeCompare(b.name));
-      const chosen = params.get('chain') || $('chain').value;
-      $('chain').replaceChildren(...byName.map(({ chain_id, name }) => new Option(name, chain_id)));
-      $('chain').value = chosen;
-      if (!$('chain').value) $('chain').value = '1';
+      if (!chains.some(({ chain_id }) => chain_id === asking.chain)) asking.chain = 1;
 
       const quiet = (c) => !c.last_indexed_timestamp || now() - c.last_indexed_timestamp > DAY;
       $('count').textContent = `${chains.length} chains`;
@@ -225,16 +208,131 @@
       $('old').replaceChildren(...stopped.map((c) => row(c, c.last_indexed_timestamp ? dayOf(c.last_indexed_timestamp) : '')));
     }
 
+    const directions = { before: 'last block before', after: 'first block after' };
     const direction = params.has('after') ? 'after' : 'before';
     const noon = Math.floor(now() / DAY) * DAY - DAY / 2;
-    const start = /^\d{1,11}$/.test(params.get(direction) || '') ? Number(params.get(direction)) : noon;
-    $('direction').value = direction;
-    $('time').value = new Date(start * 1000).toISOString().slice(0, 19);
+    const asking = {
+      chain: Number(params.get('chain')) || 1,
+      direction,
+      time: /^\d{1,11}$/.test(params.get(direction) || '') ? Number(params.get(direction)) : noon,
+    };
+
+    function make(tag, className, text = '') {
+      const node = document.createElement(tag);
+      node.className = className;
+      node.textContent = text;
+      return node;
+    }
+
+    function menu(button, { label, options, selected, choose, logos }) {
+      const items = make('ul', 'menu');
+      let active = null;
+      let typed = '';
+      let pause;
+      items.id = `${button.id}-options`;
+      items.popover = 'manual';
+      items.tabIndex = -1;
+      items.setAttribute('role', 'listbox');
+      items.setAttribute('aria-label', label);
+      document.body.append(items);
+
+      const activate = (item, scroll) => {
+        if (!item) return;
+        active?.classList.remove('active');
+        active = item;
+        active.classList.add('active');
+        items.setAttribute('aria-activedescendant', active.id);
+        if (scroll) active.scrollIntoView({ block: 'nearest' });
+      };
+      const isOpen = () => items.matches(':popover-open');
+      const close = (refocus) => {
+        if (!isOpen()) return;
+        items.hidePopover();
+        button.setAttribute('aria-expanded', 'false');
+        if (refocus) button.focus({ preventScroll: true });
+      };
+      const open = () => {
+        const place = button.getBoundingClientRect();
+        items.replaceChildren(...options().map(({ value, text }) => {
+          const item = make('li', '');
+          item.id = `${button.id}-option-${value}`;
+          item.setAttribute('role', 'option');
+          item.setAttribute('aria-selected', value === selected());
+          item.pick = () => { close(true); choose(value); };
+          if (logos) {
+            const logo = make('img', 'logo');
+            logo.alt = '';
+            setLogo(logo, value);
+            item.append(logo);
+          }
+          item.append(text);
+          return item;
+        }));
+        items.style.left = `${place.left + scrollX - 12}px`;
+        items.style.top = `${place.bottom + scrollY + 8}px`;
+        items.style.maxHeight = `${Math.max(240, Math.min(400, innerHeight - place.bottom - 24))}px`;
+        items.showPopover();
+        button.setAttribute('aria-expanded', 'true');
+        items.focus({ preventScroll: true });
+        activate(items.querySelector('[aria-selected=true]'));
+        items.scrollTop = active.offsetTop - items.clientHeight / 2;
+      };
+
+      button.addEventListener('click', () => { if (isOpen()) close(true); else open(); });
+      button.addEventListener('keydown', (event) => {
+        if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+        event.preventDefault();
+        open();
+      });
+      items.addEventListener('keydown', (event) => {
+        const { key } = event;
+        const letter = key.length === 1 && (key !== ' ' || typed) && !event.metaKey && !event.ctrlKey && !event.altKey;
+        if (key === 'Tab') return close(true);
+        if (!letter && !['ArrowDown', 'ArrowUp', 'Home', 'End', 'Enter', ' ', 'Escape'].includes(key)) return;
+        event.preventDefault();
+        if (letter) {
+          clearTimeout(pause);
+          typed += key.toLowerCase();
+          pause = setTimeout(() => { typed = ''; }, 600);
+          activate([...items.children].find((item) => item.textContent.toLowerCase().startsWith(typed)), true);
+        } else if (key === 'Escape') close(true);
+        else if (key === 'Enter' || key === ' ') active.pick();
+        else activate({ ArrowDown: active.nextElementSibling, ArrowUp: active.previousElementSibling, Home: items.firstElementChild, End: items.lastElementChild }[key], true);
+      });
+      items.addEventListener('pointermove', ({ target }) => {
+        const item = target.closest('[role=option]');
+        if (item !== active) activate(item);
+      });
+      items.addEventListener('click', ({ target }) => target.closest('[role=option]')?.pick());
+      document.addEventListener('pointerdown', ({ target }) => {
+        if (!items.contains(target) && !button.contains(target)) close();
+      });
+    }
+
+    menu($('chain'), {
+      label: 'Chain',
+      logos: true,
+      options: () => [...chains].sort((a, b) => a.name.localeCompare(b.name)).map(({ chain_id, name }) => ({ value: chain_id, text: name })),
+      selected: () => asking.chain,
+      choose: (value) => { asking.chain = value; ask(); },
+    });
+    menu($('direction'), {
+      label: 'Direction',
+      options: () => Object.entries(directions).map(([value, text]) => ({ value, text })),
+      selected: () => asking.direction,
+      choose: (value) => { asking.direction = value; ask(); },
+    });
 
     let pause;
-    $('time').addEventListener('input', () => { clearTimeout(pause); pause = setTimeout(ask, 250); });
-    $('chain').addEventListener('change', ask);
-    $('direction').addEventListener('change', ask);
+    $('time').value = new Date(asking.time * 1000).toISOString().slice(0, 19);
+    $('time').addEventListener('input', () => {
+      const time = Math.floor(Date.parse(`${$('time').value}Z`) / 1000);
+      if (!(time >= 0)) return;
+      asking.time = time;
+      clearTimeout(pause);
+      pause = setTimeout(ask, 250);
+    });
+
     $('copy').addEventListener('click', async () => {
       try {
         await navigator.clipboard.writeText($('command').textContent);
