@@ -142,6 +142,12 @@ impl Storage {
         }
     }
 
+    /// Returns the timestamp of the newest indexed block, if any.
+    pub fn newest_timestamp(&self, chain_id: i32) -> Result<Option<i64>, AppError> {
+        let newest = self.find_block(chain_id, i64::MAX, "before", true)?;
+        Ok(newest.map(|(_, timestamp)| timestamp))
+    }
+
     /// Bulk-inserts blocks from parallel number/timestamp slices.
     /// Idempotent (overwrites with same empty value).
     pub fn insert_blocks(

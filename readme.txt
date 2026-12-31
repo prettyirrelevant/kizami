@@ -82,6 +82,10 @@ block lookup
     return BlockResponse { number, timestamp, indexedUpTo }
 
 
+times past the newest indexed block return 404 NOT_INDEXED_YET, because a closer
+block may exist. /v1/indexing-status has last_indexed_timestamp for each chain.
+
+
 storage layout
 --------------
 
@@ -103,7 +107,8 @@ GET /v1/chains/:chainId/block/before/:timestamp     block before timestamp
 GET /v1/chains/:chainId/block/after/:timestamp      block after timestamp
 GET /v1/indexing-status                             indexing progress for all chains
 GET /health                                         health check
-GET /docs                                           swagger UI
+GET /docs                                           API docs
+GET /openapi.json                                   OpenAPI spec
 
 
 environment variables

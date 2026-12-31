@@ -36,6 +36,8 @@ pub struct IndexingStatusResponse {
     pub chain_id: i32,
     /// Last ingested block number (0 if not started).
     pub last_indexed_block: i64,
+    /// Timestamp of the newest indexed block (null if nothing is indexed).
+    pub last_indexed_timestamp: Option<i64>,
     /// Latest finalized block from SQD (null if not yet fetched).
     pub latest_known_block: Option<i64>,
     /// Indexing progress as a percentage (null if latest_known_block is unavailable).

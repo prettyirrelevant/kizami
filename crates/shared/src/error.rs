@@ -22,6 +22,13 @@ pub enum AppError {
         direction: String,
     },
 
+    #[error("chain {chain_id} is not indexed as far as timestamp {timestamp} yet{}", newest_note(.newest))]
+    NotIndexedYet {
+        chain_id: String,
+        timestamp: i64,
+        newest: Option<i64>,
+    },
+
     #[error("invalid timestamp: {0}")]
     InvalidTimestamp(String),
 
@@ -35,12 +42,19 @@ pub enum AppError {
     Storage(#[from] fjall::Error),
 }
 
+fn newest_note(newest: &Option<i64>) -> String {
+    newest.map_or_else(String::new, |timestamp| {
+        format!(", its newest block is at {timestamp}")
+    })
+}
+
 impl AppError {
     /// Returns the machine-readable error code (e.g. "CHAIN_NOT_FOUND").
     pub fn code(&self) -> &'static str {
         match self {
             Self::ChainNotFound(_) => "CHAIN_NOT_FOUND",
             Self::BlockNotFound { .. } => "BLOCK_NOT_FOUND",
+            Self::NotIndexedYet { .. } => "NOT_INDEXED_YET",
             Self::InvalidTimestamp(_) => "INVALID_TIMESTAMP",
             Self::InvalidDirection(_) => "INVALID_DIRECTION",
             Self::SqdApi(_) => "SQD_API_ERROR",
@@ -51,7 +65,9 @@ impl AppError {
     /// Returns the HTTP status code for this error.
     pub fn status(&self) -> StatusCode {
         match self {
-            Self::ChainNotFound(_) | Self::BlockNotFound { .. } => StatusCode::NOT_FOUND,
+            Self::ChainNotFound(_) | Self::BlockNotFound { .. } | Self::NotIndexedYet { .. } => {
+                StatusCode::NOT_FOUND
+            }
             Self::InvalidTimestamp(_) | Self::InvalidDirection(_) => StatusCode::BAD_REQUEST,
             Self::SqdApi(_) => StatusCode::BAD_GATEWAY,
             Self::Storage(_) => StatusCode::INTERNAL_SERVER_ERROR,

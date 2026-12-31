@@ -16,7 +16,9 @@ use std::collections::HashMap;
 use std::env;
 use std::sync::Arc;
 
-use axum::http::{header, Method};
+use axum::extract::Path;
+use axum::http::{header, Method, StatusCode};
+use axum::response::IntoResponse;
 use axum::routing::get;
 use tokio::sync::RwLock;
 use tower_http::cors::{Any, CorsLayer};
@@ -24,12 +26,72 @@ use tracing_subscriber::EnvFilter;
 use utoipa::OpenApi;
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
-use utoipa_scalar::{Scalar, Servable};
 
 use kizami_shared::sqd::SqdClient;
 use kizami_shared::storage::{ChainProgress, Storage};
 
 use crate::state::AppState;
+
+macro_rules! logo {
+    ($file:literal) => {
+        (
+            $file,
+            include_bytes!(concat!("../../../static/chains/", $file)).as_slice(),
+        )
+    };
+}
+
+/// Chain logos embedded in the binary, by file name.
+const LOGOS: &[(&str, &[u8])] = &[
+    logo!("1.svg"),
+    logo!("10.svg"),
+    logo!("14.png"),
+    logo!("56.svg"),
+    logo!("100.svg"),
+    logo!("130.png"),
+    logo!("137.svg"),
+    logo!("143.svg"),
+    logo!("146.svg"),
+    logo!("169.svg"),
+    logo!("204.svg"),
+    logo!("324.svg"),
+    logo!("1088.svg"),
+    logo!("1116.svg"),
+    logo!("4200.webp"),
+    logo!("5000.svg"),
+    logo!("8453.svg"),
+    logo!("42161.svg"),
+    logo!("42220.svg"),
+    logo!("42793.svg"),
+    logo!("43114.svg"),
+    logo!("57073.svg"),
+    logo!("59144.png"),
+    logo!("60808.svg"),
+    logo!("80094.png"),
+    logo!("81457.svg"),
+    logo!("167000.svg"),
+    logo!("534352.svg"),
+    logo!("7777777.svg"),
+];
+
+async fn chain_logo(Path(file): Path<String>) -> Result<impl IntoResponse, StatusCode> {
+    let (name, bytes) = LOGOS
+        .iter()
+        .find(|(name, _)| *name == file)
+        .ok_or(StatusCode::NOT_FOUND)?;
+    let content_type = match name.rsplit('.').next() {
+        Some("svg") => "image/svg+xml",
+        Some("webp") => "image/webp",
+        _ => "image/png",
+    };
+    Ok((
+        [
+            (header::CONTENT_TYPE, content_type),
+            (header::CACHE_CONTROL, "public, max-age=604800"),
+        ],
+        *bytes,
+    ))
+}
 
 #[derive(OpenApi)]
 #[openapi(
@@ -107,39 +169,26 @@ async fn main() {
         .split_for_parts();
 
     let app = router
-        .merge(Scalar::with_url("/docs", api))
+        .route("/openapi.json", get(|| async { axum::Json(api) }))
+        .route(
+            "/docs",
+            get(|| async { axum::response::Html(include_str!("../../../static/docs.html")) }),
+        )
+        .route(
+            "/static/style.css",
+            get(|| async {
+                (
+                    [(header::CONTENT_TYPE, "text/css")],
+                    include_str!("../../../static/style.css"),
+                )
+            }),
+        )
         .route("/health", get(|| async { "ok" }))
         .route(
             "/",
             get(|| async { axum::response::Html(include_str!("../../../static/index.html")) }),
         )
-        .route(
-            "/static/chains/143.svg",
-            get(|| async {
-                (
-                    [(header::CONTENT_TYPE, "image/svg+xml")],
-                    include_str!("../../../static/chains/143.svg"),
-                )
-            }),
-        )
-        .route(
-            "/static/chains/1116.svg",
-            get(|| async {
-                (
-                    [(header::CONTENT_TYPE, "image/svg+xml")],
-                    include_str!("../../../static/chains/1116.svg"),
-                )
-            }),
-        )
-        .route(
-            "/static/chains/4200.webp",
-            get(|| async {
-                (
-                    [(header::CONTENT_TYPE, "image/webp")],
-                    include_bytes!("../../../static/chains/4200.webp").as_slice(),
-                )
-            }),
-        )
+        .route("/static/chains/{file}", get(chain_logo))
         .layer(cors);
 
     let listener = tokio::net::TcpListener::bind(format!("0.0.0.0:{port}"))

@@ -57,7 +57,7 @@ pub struct InclusiveQuery {
     responses(
         (status = 200, description = "Block found", body = BlockResponse),
         (status = 400, description = "Invalid timestamp or direction", body = kizami_shared::models::ErrorBody),
-        (status = 404, description = "Chain or block not found", body = kizami_shared::models::ErrorBody)
+        (status = 404, description = "Chain or block not found, or the chain is not indexed that far yet", body = kizami_shared::models::ErrorBody)
     )
 )]
 pub async fn find_block(
@@ -83,14 +83,38 @@ pub async fn find_block(
     let chain = chains::chain_by_id(chain_id)
         .ok_or_else(|| AppError::ChainNotFound(chain_id.to_string()))?;
 
-    let row = state
+    let not_indexed_yet = |newest| AppError::NotIndexedYet {
+        chain_id: chain_id.to_string(),
+        timestamp,
+        newest,
+    };
+
+    // The closest block before a time is only certain once a later block is indexed.
+    // Blocks can share a timestamp, so an inclusive lookup at the newest one is not certain.
+    if direction == "before" {
+        let newest = state.storage.newest_timestamp(chain_id)?;
+        let known_until = newest.unwrap_or(chain.genesis_timestamp);
+        if timestamp > known_until || (inclusive && newest == Some(timestamp)) {
+            return Err(not_indexed_yet(newest));
+        }
+    }
+
+    let row = match state
         .storage
         .find_block(chain_id, timestamp, &direction, inclusive)?
-        .ok_or_else(|| AppError::BlockNotFound {
-            chain_id: chain_id.to_string(),
-            timestamp,
-            direction: direction.clone(),
-        })?;
+    {
+        Some(row) => row,
+        None if direction == "after" => {
+            return Err(not_indexed_yet(state.storage.newest_timestamp(chain_id)?))
+        }
+        None => {
+            return Err(AppError::BlockNotFound {
+                chain_id: chain_id.to_string(),
+                timestamp,
+                direction,
+            })
+        }
+    };
 
     // read indexed_up_to from the in-memory progress map
     let indexed_up_to = {
@@ -191,6 +215,59 @@ mod tests {
 
         assert_eq!(status, StatusCode::NOT_FOUND);
         assert_eq!(json["error"]["code"], "BLOCK_NOT_FOUND");
+    }
+
+    #[tokio::test]
+    async fn times_past_the_newest_block_are_not_indexed_yet() {
+        let (state, _dir) = test_state();
+        state
+            .storage
+            .insert_blocks(1, &[100, 101], &[1000, 2000])
+            .unwrap();
+
+        for lookup in [
+            "before/2001",
+            "before/2000?inclusive=true",
+            "after/2000",
+            "after/2001?inclusive=true",
+        ] {
+            let uri = format!("/v1/chains/1/block/{lookup}");
+            let (status, json) = get_json(app(state.clone()), &uri).await;
+
+            assert_eq!(status, StatusCode::NOT_FOUND, "{lookup}");
+            assert_eq!(json["error"]["code"], "NOT_INDEXED_YET", "{lookup}");
+        }
+    }
+
+    #[tokio::test]
+    async fn times_up_to_the_newest_block_are_answered() {
+        let (state, _dir) = test_state();
+        state
+            .storage
+            .insert_blocks(1, &[100, 101], &[1000, 2000])
+            .unwrap();
+
+        for (lookup, number) in [
+            ("before/2000", 100),
+            ("before/1999?inclusive=true", 100),
+            ("after/1999", 101),
+            ("after/2000?inclusive=true", 101),
+        ] {
+            let uri = format!("/v1/chains/1/block/{lookup}");
+            let (status, json) = get_json(app(state.clone()), &uri).await;
+
+            assert_eq!(status, StatusCode::OK, "{lookup}");
+            assert_eq!(json["number"], number, "{lookup}");
+        }
+    }
+
+    #[tokio::test]
+    async fn chain_with_no_blocks_is_not_indexed_yet() {
+        let (state, _dir) = test_state();
+        let (status, json) = get_json(app(state), "/v1/chains/1/block/before/1700000000").await;
+
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        assert_eq!(json["error"]["code"], "NOT_INDEXED_YET");
     }
 
     #[tokio::test]

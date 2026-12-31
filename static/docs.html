@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>kizami API</title>
+  <meta name="description" content="How to find a block by time with the kizami API.">
+  <meta name="theme-color" content="#f3f3f0">
+  <meta name="author" content="prettyirrelevant">
+  <meta property="og:title" content="kizami API">
+  <meta property="og:description" content="How to find a block by time with the kizami API.">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="kizami">
+  <meta name="twitter:card" content="summary">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%23d43d24'/><rect x='28' y='28' width='44' height='44' fill='%23f3f3f0'/></svg>">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<div class="wrap docs">
+<header>
+<h1><a href="/">kizami</a></h1>
+<nav>
+<a href="/openapi.json">OpenAPI</a>
+<a href="https://github.com/prettyirrelevant/kizami">GitHub</a>
+</nav>
+</header>
+<main>
+<p class="intro">Give it a chain and a time, get a block. No key needed.</p>
+<section id="block">
+<div>
+<h2>Find a block</h2>
+<p>The closest block before or after a time</p>
+</div>
+<div>
+<div class="code">
+<button class="copy" type="button" aria-label="Copy command">
+  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <g class="sheets"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 3.5v-.5A.5.5 0 0 0 10 2.5H3a.5.5 0 0 0-.5.5v7a.5.5 0 0 0 .5.5h.5"/></g>
+    <path class="tick" d="m3.5 8.5 3 3 6-7"/>
+  </svg>
+</button>
+<pre class="command">curl https://kizami.enio.la<wbr>/v1/chains/<b>1</b>/block/<b>before</b>/<b>1798632000</b></pre>
+<pre class="reply">{
+  "number": <i>26742977</i>,
+  "timestamp": <i>1798631999</i>,
+  "indexed_up_to": <i>26753493</i>
+}</pre>
+</div>
+<dl>
+<div><dt>chain_id</dt><dd>From the <a href="#chains">chain list</a></dd></div>
+<div><dt>direction</dt><dd><code>before</code> or <code>after</code></dd></div>
+<div><dt>timestamp</dt><dd>Unix seconds</dd></div>
+<div><dt>?inclusive=true</dt><dd>Also match a block at that exact second</dd></div>
+</dl>
+</div>
+</section>
+<section id="chains">
+<div>
+<h2>List chains</h2>
+<p>Or one, with <code>/v1/chains/1</code></p>
+</div>
+<div>
+<div class="code">
+<button class="copy" type="button" aria-label="Copy command">
+  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <g class="sheets"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 3.5v-.5A.5.5 0 0 0 10 2.5H3a.5.5 0 0 0-.5.5v7a.5.5 0 0 0 .5.5h.5"/></g>
+    <path class="tick" d="m3.5 8.5 3 3 6-7"/>
+  </svg>
+</button>
+<pre class="command">curl https://kizami.enio.la<wbr>/v1/chains</pre>
+<pre class="reply">[
+  {
+    "name": <i>"Ethereum"</i>,
+    "chain_id": <i>1</i>,
+    "genesis_timestamp": <i>1438269988</i>
+  },
+  …
+]</pre>
+</div>
+</div>
+</section>
+<section id="status">
+<div>
+<h2>Indexing status</h2>
+<p>How far each chain has got</p>
+</div>
+<div>
+<div class="code">
+<button class="copy" type="button" aria-label="Copy command">
+  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <g class="sheets"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 3.5v-.5A.5.5 0 0 0 10 2.5H3a.5.5 0 0 0-.5.5v7a.5.5 0 0 0 .5.5h.5"/></g>
+    <path class="tick" d="m3.5 8.5 3 3 6-7"/>
+  </svg>
+</button>
+<pre class="command">curl https://kizami.enio.la<wbr>/v1/indexing-status</pre>
+<pre class="reply">[
+  {
+    "name": <i>"Ethereum"</i>,
+    "chain_id": <i>1</i>,
+    "last_indexed_block": <i>26753493</i>,
+    "last_indexed_timestamp": <i>1798759127</i>,
+    "latest_known_block": <i>26753493</i>,
+    "progress": <i>100.0</i>,
+    "updated_at": <i>"2026-12-31T23:32:14Z"</i>
+  },
+  …
+]</pre>
+</div>
+</div>
+</section>
+<section id="errors">
+<div>
+<h2>Errors</h2>
+<p>Match on the code</p>
+</div>
+<div>
+<div class="code">
+<pre class="reply">{
+  "error": {
+    "code": <i>"CHAIN_NOT_FOUND"</i>,
+    "message": <i>"chain 42 not found"</i>
+  }
+}</pre>
+</div>
+<dl>
+<div><dt>NOT_INDEXED_YET</dt><dd>404, kizami has no block that recent yet</dd></div>
+<div><dt>BLOCK_NOT_FOUND</dt><dd>404, the time is before the first block</dd></div>
+<div><dt>CHAIN_NOT_FOUND</dt><dd>404, the chain is not supported</dd></div>
+<div><dt>INVALID_DIRECTION</dt><dd>400, use <code>before</code> or <code>after</code></dd></div>
+<div><dt>INVALID_TIMESTAMP</dt><dd>400, the timestamp is negative</dd></div>
+</dl>
+</div>
+</section>
+</main>
+</div>
+<script>
+for (const button of document.querySelectorAll('.copy')) {
+  button.addEventListener('click', async () => {
+    const command = button.parentElement.querySelector('.command');
+    try {
+      await navigator.clipboard.writeText(command.textContent);
+      button.classList.add('done');
+      setTimeout(() => button.classList.remove('done'), 1500);
+    } catch {
+      getSelection().selectAllChildren(command);
+    }
+  });
+}
+</script>
+</body>
+</html>

@@ -53,6 +53,7 @@ pub async fn indexing_status(
             name: chain.name,
             chain_id: chain.chain_id,
             last_indexed_block,
+            last_indexed_timestamp: state.storage.newest_timestamp(chain.chain_id)?,
             latest_known_block,
             progress,
             updated_at,
